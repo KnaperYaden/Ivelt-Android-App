@@ -99,6 +99,7 @@ import java.util.Map;
 public class MainActivity extends AppCompatActivity implements SwipyRefreshLayout.OnRefreshListener {
     private static Bundle webviewBundle;
     WebView mywebView;
+    String appUserAgent;
     String sURL, sFileName, sUserAgent;
     private SwipyRefreshLayout mSwipyRefreshLayout;
     String currentUrl = "https://www.ivelt.com/";
@@ -306,6 +307,14 @@ public class MainActivity extends AppCompatActivity implements SwipyRefreshLayou
         }
 
 
+
+        // Site compatibility
+        appUserAgent = Utils.getAppUserAgent(this);
+        mywebView.getSettings().setUserAgentString(appUserAgent);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(mywebView.getSettings(),
+                    new java.util.HashSet<>(Arrays.asList("https://www.ivelt.com", "https://ivelt.com")));
+        }
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(mywebView,true);
@@ -821,6 +830,9 @@ public class MainActivity extends AppCompatActivity implements SwipyRefreshLayou
             if (refererUrl != null) {
                 request.addRequestHeader("Referer", refererUrl);
             }
+            if (downloadURL.contains("ivelt.com")) {
+                request.addRequestHeader("X-Ivelt-Client", Utils.getClientValue(this));
+            }
 
             downloadManager.enqueue(request);
             Toast.makeText(this, "Download Started Successfully.", Toast.LENGTH_LONG).show();
@@ -1140,6 +1152,9 @@ public class MainActivity extends AppCompatActivity implements SwipyRefreshLayou
             }else if (url.contains("https://accounts.google.com/")) {
                 String androidua = "Linux; Android 11; Android SDK built for x86 Build/RSR1.210210.001.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36";
                 mywebView.getSettings().setUserAgentString(androidua);
+            }else if (appUserAgent != null && !appUserAgent.equals(mywebView.getSettings().getUserAgentString())) {
+                // Restore the app's user agent
+                mywebView.getSettings().setUserAgentString(appUserAgent);
             }
 
         }

@@ -53,6 +53,7 @@ import com.kfmdmsolutions.ivelt.Utilities.Logger;
 import com.kfmdmsolutions.ivelt.Utilities.Utils;
 import com.kfmdmsolutions.ivelt.Utilities.WebkitCookieManagerProxy;
 
+import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
@@ -178,7 +179,15 @@ public class NotificationService extends Service {
                 }
             }
             try {
-                Document doc = Utils.getConnection(url, null, context).get();
+                Connection.Response response = Utils.getConnection(url, null, context).execute();
+                if (Utils.isCloudflareChallenge(response)) {
+                    // Not a login issue; skip this check
+                    Logger.getInstance(context).log("Checking for notifications: blocked by Cloudflare challenge");
+                    return;
+                }
+                String body = response.body();
+                Utils.updateClientTokenFromPage(context, body);
+                Document doc = org.jsoup.Jsoup.parse(body, url);
                 Elements notificationList = doc.select(".notification_list");
                 // URL was wrong.
                 if (notificationList.isEmpty()){

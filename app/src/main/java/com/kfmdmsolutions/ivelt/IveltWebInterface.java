@@ -18,6 +18,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 import com.kfmdmsolutions.ivelt.Utilities.Logger;
+import com.kfmdmsolutions.ivelt.Utilities.Utils;
 import java.util.HashSet;
 
 public class IveltWebInterface {
@@ -57,6 +58,16 @@ public class IveltWebInterface {
         ClipData clip = ClipData.newPlainText("אייוועלט", data);
         clipboard.setPrimaryClip(clip);
         Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show();
+    }
+    /** Client id for site requests. */
+    @JavascriptInterface
+    public String getClientId(){
+        return BuildConfig.APPLICATION_ID;
+    }
+    /** Stores an optional site-provided value. */
+    @JavascriptInterface
+    public void saveClientToken(String token){
+        Utils.saveClientToken(context, token);
     }
     @JavascriptInterface
     public void solveCloudflare(String url, String html){
