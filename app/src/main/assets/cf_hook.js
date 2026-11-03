@@ -9,11 +9,41 @@
     try { android.solveCloudflare(new URL(url, location.href).href, body || ''); } catch (e) {}
   };
 
+  // Site compatibility (same-origin requests only)
+  const CLIENT_HEADER = 'X-Ivelt-Client';
+  let clientId = 'com.kfmdmsolutions.ivelt';
+  try { clientId = android.getClientId() || clientId; } catch (e) {}
+  // Optional site-provided value, falls back to the app id
+  let lastSaved = null;
+  const clientValue = () => {
+    let value = clientId;
+    try {
+      const t = window.IVELT_CLIENT_TOKEN;
+      const v = typeof t === 'function' ? t() : t;
+      if (typeof v === 'string' && /^[\x21-\x7E][\x20-\x7E]{0,1023}$/.test(v.trim())) value = v.trim();
+    } catch (e) {}
+    if (value !== clientId && value !== lastSaved) {
+      lastSaved = value;
+      try { android.saveClientToken(value); } catch (e) {}
+    }
+    return value;
+  };
+  if (clientValue() === clientId) { try { android.saveClientToken(''); } catch (e) {} }
+  const isSameOrigin = (u) => { try { return new URL(u, location.href).origin === location.origin; } catch (e) { return false; } };
+  const withClient = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!isSameOrigin(url)) return [input, init];
+    const headers = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+    if (!headers.has(CLIENT_HEADER)) headers.set(CLIENT_HEADER, clientValue());
+    return [input, Object.assign({}, init, {headers})];
+  };
+
   // XMLHttpRequest (jQuery $.get and the photo uploader both use this)
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (m, u) { this.__cfUrl = u; return open.apply(this, arguments); };
   const send = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function () {
+    if (isSameOrigin(this.__cfUrl)) { try { this.setRequestHeader(CLIENT_HEADER, clientValue()); } catch (e) {} }
     this.addEventListener('load', () => {
       if (isChallenge(this.status, h => this.getResponseHeader(h))) {
         let body = '';
@@ -26,15 +56,15 @@
 
   // fetch()
   const f = window.fetch;
-  window.fetch = async (...args) => {
-    const r = await f(...args);
+  window.fetch = async (input, init) => {
+    const r = await f(...withClient(input, init));
     if (isChallenge(r.status, h => r.headers.get(h))) r.clone().text().then(t => report(r.url, t));
     return r;
   };
 
   // Re-request an URL in the background so a Cloudflare challenge (e.g. on an image the page
   // tried to load) is caught by the fetch hook above and the pop-up is shown.
-  window.__cfProbe = (url) => { f(url, {credentials: 'include', cache: 'no-store'}).then(r => {
+  window.__cfProbe = (url) => { f(...withClient(url, {credentials: 'include', cache: 'no-store'})).then(r => {
     if (isChallenge(r.status, h => r.headers.get(h))) r.clone().text().then(t => report(r.url, t));
   }).catch(() => {}); };
 
@@ -75,7 +105,7 @@
   // as the page) and hand it to the app to save. The system DownloadManager can't pass Cloudflare.
   window.__appDownload = async (url, fallbackName) => {
     try {
-      const r = await f(url, {credentials: 'include'});
+      const r = await f(...withClient(url, {credentials: 'include'}));
       if (isChallenge(r.status, h => r.headers.get(h))) {
         window.__cfRetry = () => window.__appDownload(url, fallbackName);
         r.clone().text().then(t => report(r.url, t));
