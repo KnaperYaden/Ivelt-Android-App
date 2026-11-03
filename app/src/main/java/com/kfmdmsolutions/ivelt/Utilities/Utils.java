@@ -3,7 +3,13 @@ package com.kfmdmsolutions.ivelt.Utilities;
 import static android.os.Build.VERSION_CODES.R;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.provider.Settings;
+import android.webkit.WebSettings;
+
+import androidx.preference.PreferenceManager;
+
+import com.kfmdmsolutions.ivelt.BuildConfig;
 
 import androidx.annotation.NonNull;
 
@@ -119,18 +125,71 @@ public class Utils {
         return stringBuilder.toString();
     }
 
+    /** App tag for the user agent. */
+    public static final String APP_UA_TAG = "IveltApp/" + BuildConfig.VERSION_NAME;
+
+    /** The device's WebView user agent with the app tag. */
+    @NonNull
+    public static String getAppUserAgent(Context context) {
+        String ua;
+        try {
+            ua = WebSettings.getDefaultUserAgent(context);
+        } catch (Exception e) {
+            ua = System.getProperty("http.agent", "");
+        }
+        if (ua == null) ua = "";
+        return ua.contains("IveltApp/") ? ua : (ua + " " + APP_UA_TAG).trim();
+    }
+
     @NonNull
     public static Connection getConnection(String url, String useragent, Context context) {
         Connection connection = Jsoup.connect(url)
                 .cookieStore(new JsoupCookieStore(context))
                 .header("Connection", "keep-alive")
                 .header("Host", "www.ivelt.com")
+                .header("X-Requested-With", BuildConfig.APPLICATION_ID)
+                .header("X-Ivelt-Client", getClientValue(context))
                 .ignoreHttpErrors(true)
                 .sslSocketFactory(socketFactory());
-        if (useragent != null && !useragent.isEmpty()) {
-            connection = connection.userAgent(useragent);
-        }
+        connection = connection.userAgent(useragent != null && !useragent.isEmpty()
+                ? useragent
+                : getAppUserAgent(context));
 
         return connection;
+    }
+
+    // ---- Client value (optional site-provided value, falls back to the app id) ----
+    private static final String PREF_CLIENT_TOKEN = "ivelt_client_token";
+    private static final java.util.regex.Pattern VALID_TOKEN = java.util.regex.Pattern.compile("^[\\x21-\\x7E][\\x20-\\x7E]{0,1023}$");
+    private static final java.util.regex.Pattern TOKEN_IN_PAGE = java.util.regex.Pattern.compile(
+            "IVELT_CLIENT_TOKEN\\s*=\\s*([\"'])([\\x20-\\x7E]{1,1024}?)\\1");
+
+    public static void saveClientToken(Context context, String token) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        if (token == null || !VALID_TOKEN.matcher(token.trim()).matches()) {
+            prefs.edit().remove(PREF_CLIENT_TOKEN).apply();
+        } else if (!token.trim().equals(prefs.getString(PREF_CLIENT_TOKEN, null))) {
+            prefs.edit().putString(PREF_CLIENT_TOKEN, token.trim()).apply();
+        }
+    }
+
+    /** The stored value, or the app id. */
+    @NonNull
+    public static String getClientValue(Context context) {
+        String token = PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_CLIENT_TOKEN, null);
+        return token != null && !token.isEmpty() ? token : BuildConfig.APPLICATION_ID;
+    }
+
+    /** Updates the stored value from a fetched page. */
+    public static void updateClientTokenFromPage(Context context, String html) {
+        if (html == null) return;
+        java.util.regex.Matcher m = TOKEN_IN_PAGE.matcher(html);
+        if (m.find()) saveClientToken(context, m.group(2));
+    }
+
+    /** True if this response is a Cloudflare challenge page. */
+    public static boolean isCloudflareChallenge(Connection.Response response) {
+        return response != null && response.statusCode() == 403
+                && "challenge".equalsIgnoreCase(response.header("cf-mitigated"));
     }
 }
