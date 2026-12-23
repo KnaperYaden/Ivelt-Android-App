@@ -65,6 +65,7 @@ public class SettingsActivity extends AppCompatActivity {
             }
             boolean success = imported;
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (!success) {
                     Toast.makeText(this, R.string.font_error, Toast.LENGTH_LONG).show();
                     return;

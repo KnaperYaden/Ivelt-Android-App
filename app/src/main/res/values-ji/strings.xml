@@ -77,7 +77,7 @@
     <string name="font_no_picker">די פאון האט נישט קיין עפפ צו אויסקלויבן א פייל</string>
     <string-array name="font_entries">
         <item>די פאנט פון די פאון</item>
-        <item>די אלטע פאנט (פון פאר די Samsung אפדעיט)</item>
+        <item>די אלטע ענדרויד פאנט (פאר Android 17 / One UI 9)</item>
         <item>דיין אייגענע פאנט פייל…</item>
     </string-array>
     <string name="ivelt_settings_title">אייוועלט אנטשעלונגען</string>

@@ -34,12 +34,13 @@ public class ForumFont implements WebViewAssetLoader.PathHandler {
     public static final String OLD = "old";
     public static final String CUSTOM = "custom";
 
-    /** Where the app serves the style sheet and the user's font file from. */
+    /** Where the app serves the style sheet and font files from. */
     public static final String PATH = "/kfmdm/font/";
 
     private static final String CUSTOM_NAME = "forum_font_name";
     private static final String CUSTOM_VERSION = "forum_font_version";
     private static final int MAX_SIZE = 20 * 1024 * 1024;
+    private static final String HEBREW_RANGE = "unicode-range:U+0590-05FF,U+FB1D-FB4F;";
     private static final String[] FORUM_FONTS = {"Verdana", "Arial", "Helvetica", "Helvetica Neue",
             "Trebuchet MS", "Lucida Grande", "Open Sans", "Droid Sans"};
 
@@ -85,21 +86,30 @@ public class ForumFont implements WebViewAssetLoader.PathHandler {
         try {
             switch (path) {
                 case "old.css":
-                    // Hebrew letters only: that's all this font has
-                    String hebrew = "unicode-range:U+0590-05FF,U+FB1D-FB4F;";
-                    return css(fontFace("400", "/kfmdm/assets/fonts/NotoSansHebrew-Regular.ttf", hebrew)
-                            + fontFace("700", "/kfmdm/assets/fonts/NotoSansHebrew-Bold.ttf", hebrew));
+                    return css(fontFace("400", PATH + "old-regular.ttf", HEBREW_RANGE)
+                            + fontFace("700", PATH + "old-bold.ttf", HEBREW_RANGE));
+                case "old-regular.ttf":
+                    return asset("font/ttf", "fonts/NotoSansHebrew-Regular.ttf");
+                case "old-bold.ttf":
+                    return asset("font/ttf", "fonts/NotoSansHebrew-Bold.ttf");
                 case "custom.css":
                     // Letters the font doesn't have still show in the phone's font
                     return css(fontFace(isVariable(customFile()) ? "100 900" : "400",
                             PATH + "custom?v=" + preferences().getLong(CUSTOM_VERSION, 0), ""));
                 case "custom":
-                    return new WebResourceResponse("font/ttf", null, new FileInputStream(customFile()));
+                    File custom = customFile();
+                    String mime = mimeType(custom);
+                    return new WebResourceResponse(mime != null ? mime : "font/ttf",
+                            null, new FileInputStream(custom));
             }
         } catch (IOException e) {
             android.util.Log.d("ForumFont", "Can't load " + path, e);
         }
         return null;
+    }
+
+    private WebResourceResponse asset(String mimeType, String assetPath) throws IOException {
+        return new WebResourceResponse(mimeType, null, context.getAssets().open(assetPath));
     }
 
     private static WebResourceResponse css(String css) {
@@ -131,7 +141,7 @@ public class ForumFont implements WebViewAssetLoader.PathHandler {
                     out.write(buffer, 0, read);
                 }
             }
-            if (!isFont(temp)) throw new IOException("Not a font file");
+            if (mimeType(temp) == null) throw new IOException("Not a font file");
             if (!temp.renameTo(customFile())) throw new IOException("Can't save the font");
         } finally {
             temp.delete();
@@ -154,18 +164,22 @@ public class ForumFont implements WebViewAssetLoader.PathHandler {
         return name == null ? "" : name.replaceFirst("\\.[^.]*$", "");
     }
 
-    private static boolean isFont(File file) throws IOException {
+    @Nullable
+    private static String mimeType(File file) throws IOException {
         try (RandomAccessFile font = new RandomAccessFile(file, "r")) {
-            if (font.length() < 12) return false;
+            if (font.length() < 12) return null;
             switch (font.readInt()) {
                 case 0x00010000: // TrueType
                 case 0x74727565: // "true"
+                    return "font/ttf";
                 case 0x4F54544F: // "OTTO", OpenType
+                    return "font/otf";
                 case 0x774F4646: // "wOFF"
+                    return "font/woff";
                 case 0x774F4632: // "wOF2"
-                    return true;
+                    return "font/woff2";
                 default:
-                    return false;
+                    return null;
             }
         }
     }
@@ -173,9 +187,11 @@ public class ForumFont implements WebViewAssetLoader.PathHandler {
     /** Whether one file holds all the weights. If not, the WebView makes the bold letters itself. */
     private static boolean isVariable(File file) throws IOException {
         try (RandomAccessFile font = new RandomAccessFile(file, "r")) {
+            if (font.length() < 12) return false;
             int type = font.readInt();
             if (type != 0x00010000 && type != 0x74727565 && type != 0x4F54544F) return false;
             int tables = font.readUnsignedShort();
+            if (12 + 16L * tables > font.length()) return false;
             for (int i = 0; i < tables; i++) {
                 font.seek(12 + 16L * i);
                 if (font.readInt() == 0x66766172) return true; // "fvar"
